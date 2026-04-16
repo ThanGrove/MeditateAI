@@ -1,0 +1,30 @@
+# Environment — contains API keys, never commit
+.env
+
+# Vector database and session data — large and machine-specific
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# sentence-transformers model cache
+.cache/
+models/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# macOS
+.DS_Store
