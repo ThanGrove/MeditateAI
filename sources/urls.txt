@@ -1,0 +1,8 @@
+# One URL per line.
+# Prefix with "crawl:" to crawl an entire site (depth 2).
+# Examples:
+# https://example.com/single-article
+# crawl:https://example.com/teachings
+crawl:https://www.vipassana.com/meditation/mindfulness_in_plain_english.html
+crawl:https://www.accesstoinsight.org/
+https://archive.org/details/laozi_tao-te-ching

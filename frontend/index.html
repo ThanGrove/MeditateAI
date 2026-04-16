@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meditation Guide</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:         #f5f0eb;
+      --surface:    #fffdf9;
+      --border:     #e0d8cf;
+      --text:       #2d2926;
+      --muted:      #8a7f75;
+      --accent:     #6b7f6e;
+      --accent-fg:  #ffffff;
+      --user-bg:    #e8ede9;
+      --user-text:  #2d3a2e;
+      --asst-bg:    #fffdf9;
+      --shadow:     0 1px 3px rgba(0,0,0,.06);
+      --radius:     14px;
+      --font:       'Georgia', 'Times New Roman', serif;
+      --mono:       ui-monospace, monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 16px;
+      line-height: 1.65;
+    }
+
+    /* ── Layout ── */
+    #shell {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    /* ── Header ── */
+    header {
+      padding: 20px 24px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    header h1 {
+      font-size: 1.15rem;
+      font-weight: normal;
+      letter-spacing: .04em;
+      color: var(--accent);
+    }
+    header p {
+      font-size: .8rem;
+      color: var(--muted);
+      margin-top: 2px;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+    }
+
+    /* ── Message list ── */
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      scroll-behavior: smooth;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      max-width: 88%;
+      animation: fadeUp .25s ease both;
+    }
+    .msg.user { align-self: flex-end; align-items: flex-end; }
+    .msg.assistant { align-self: flex-start; align-items: flex-start; }
+
+    .bubble {
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user .bubble {
+      background: var(--user-bg);
+      color: var(--user-text);
+      border-bottom-right-radius: 4px;
+    }
+    .msg.assistant .bubble {
+      background: var(--asst-bg);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    /* Markdown within assistant bubbles */
+    .bubble strong { font-weight: 700; }
+    .bubble em { font-style: italic; }
+    .bubble p { margin-bottom: .6em; }
+    .bubble p:last-child { margin-bottom: 0; }
+    .bubble h3 { font-size: 1rem; margin: .8em 0 .3em; }
+    .bubble ul, .bubble ol { padding-left: 1.4em; margin-bottom: .6em; }
+    .bubble li { margin-bottom: .2em; }
+    .bubble hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: .8em 0;
+    }
+
+    /* Sources badge */
+    .sources-badge {
+      display: inline-block;
+      margin-top: 5px;
+      font-size: .72rem;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 1px 9px;
+      letter-spacing: .02em;
+    }
+
+    /* Typing indicator */
+    .typing-indicator .bubble {
+      padding: 14px 18px;
+    }
+    .dots {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      height: 16px;
+    }
+    .dots span {
+      display: block;
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+      animation: bounce .9s infinite ease-in-out;
+    }
+    .dots span:nth-child(2) { animation-delay: .15s; }
+    .dots span:nth-child(3) { animation-delay: .3s; }
+
+    /* ── Input area ── */
+    #input-area {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    #form {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    #msg-input {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      font: inherit;
+      font-size: .95rem;
+      color: var(--text);
+      resize: none;
+      min-height: 44px;
+      max-height: 140px;
+      overflow-y: auto;
+      outline: none;
+      transition: border-color .15s;
+    }
+    #msg-input:focus { border-color: var(--accent); }
+    #msg-input::placeholder { color: var(--muted); }
+
+    #send-btn {
+      flex-shrink: 0;
+      width: 44px; height: 44px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity .15s;
+    }
+    #send-btn:hover { opacity: .85; }
+    #send-btn:disabled { opacity: .4; cursor: not-allowed; }
+    #send-btn svg { width: 18px; height: 18px; }
+
+    /* ── Animations ── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0.7); opacity: .5; }
+      40%            { transform: scale(1);   opacity: 1; }
+    }
+
+    /* ── Scrollbar ── */
+    #messages::-webkit-scrollbar { width: 5px; }
+    #messages::-webkit-scrollbar-track { background: transparent; }
+    #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+  </style>
+</head>
+<body>
+<div id="shell">
+  <header>
+    <h1>Contemplative Guide</h1>
+    <p>A quiet space for meditation, reflection, and practice.</p>
+  </header>
+
+  <div id="messages"></div>
+
+  <div id="input-area">
+    <form id="form">
+      <textarea
+        id="msg-input"
+        rows="1"
+        placeholder="Share what's on your mind…"
+        autofocus
+      ></textarea>
+      <button id="send-btn" type="submit" aria-label="Send">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"></line>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+        </svg>
+      </button>
+    </form>
+  </div>
+</div>
+
+<script>
+  // ── Session ──────────────────────────────────────────────────────────────
+  const SESSION_KEY = 'meditation_session_id';
+
+  function getSessionId() {
+    let id = localStorage.getItem(SESSION_KEY);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(SESSION_KEY, id);
+    }
+    return id;
+  }
+
+  const SESSION_ID = getSessionId();
+
+  // ── Markdown renderer (minimal) ───────────────────────────────────────
+  function renderMarkdown(text) {
+    // Escape HTML first
+    let html = text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+    // Headings (### only)
+    html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+
+    // Bold **text** and __text__
+    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/__(.+?)__/g, '<strong>$1</strong>');
+
+    // Italic *text* and _text_
+    html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
+    html = html.replace(/_(.+?)_/g, '<em>$1</em>');
+
+    // Horizontal rules
+    html = html.replace(/^---+$/gm, '<hr>');
+
+    // Unordered lists
+    html = html.replace(/^[-*] (.+)$/gm, '<li>$1</li>');
+    html = html.replace(/(<li>.*<\/li>(\n|$))+/g, m => `<ul>${m}</ul>`);
+
+    // Ordered lists
+    html = html.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
+
+    // Paragraphs (split on blank lines)
+    const blocks = html.split(/\n{2,}/);
+    html = blocks.map(block => {
+      block = block.trim();
+      if (!block) return '';
+      if (/^<(h[1-6]|ul|ol|li|hr)/.test(block)) return block;
+      // Convert remaining single newlines to <br>
+      return '<p>' + block.replace(/\n/g, '<br>') + '</p>';
+    }).join('');
+
+    return html;
+  }
+
+  // ── DOM helpers ───────────────────────────────────────────────────────
+  const messagesEl = document.getElementById('messages');
+  const form = document.getElementById('form');
+  const input = document.getElementById('msg-input');
+  const sendBtn = document.getElementById('send-btn');
+
+  function appendMessage(role, text, sourcesUsed = false) {
+    const msg = document.createElement('div');
+    msg.className = `msg ${role}`;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+
+    if (role === 'assistant') {
+      bubble.innerHTML = renderMarkdown(text);
+    } else {
+      bubble.textContent = text;
+    }
+
+    msg.appendChild(bubble);
+
+    if (role === 'assistant' && sourcesUsed) {
+      const badge = document.createElement('span');
+      badge.className = 'sources-badge';
+      badge.textContent = '✦ drawing from library';
+      msg.appendChild(badge);
+    }
+
+    messagesEl.appendChild(msg);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return msg;
+  }
+
+  function showTyping() {
+    const msg = document.createElement('div');
+    msg.className = 'msg assistant typing-indicator';
+    msg.id = 'typing';
+    msg.innerHTML = `
+      <div class="bubble">
+        <div class="dots">
+          <span></span><span></span><span></span>
+        </div>
+      </div>`;
+    messagesEl.appendChild(msg);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function removeTyping() {
+    const el = document.getElementById('typing');
+    if (el) el.remove();
+  }
+
+  // ── Auto-resize textarea ──────────────────────────────────────────────
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+  });
+
+  // Submit on Enter (Shift+Enter for newline)
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  // ── Chat logic ────────────────────────────────────────────────────────
+  let busy = false;
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || busy) return;
+
+    busy = true;
+    sendBtn.disabled = true;
+    input.value = '';
+    input.style.height = 'auto';
+
+    appendMessage('user', text);
+    showTyping();
+
+    try {
+      const res = await fetch('/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Session-ID': SESSION_ID,
+        },
+        body: JSON.stringify({ message: text }),
+      });
+
+      if (!res.ok) {
+        const err = await res.text();
+        throw new Error(`Server error ${res.status}: ${err}`);
+      }
+
+      const data = await res.json();
+      removeTyping();
+      appendMessage('assistant', data.response, data.sources_used);
+    } catch (err) {
+      removeTyping();
+      appendMessage('assistant', `Something went quiet — please try again.\n\n*(${err.message})*`);
+      console.error(err);
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  });
+
+  // ── Welcome message ───────────────────────────────────────────────────
+  window.addEventListener('DOMContentLoaded', () => {
+    appendMessage(
+      'assistant',
+      'Welcome. I\'m here to support your contemplative practice — whatever form that takes for you.\n\nWhere would you like to begin?'
+    );
+  });
+</script>
+</body>
+</html>

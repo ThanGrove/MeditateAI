@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir -p /Users/ndg8f/Sandbox/CSC/MeditateAI/backend /Users/ndg8f/Sandbox/CSC/MeditateAI/frontend /Users/ndg8f/Sandbox/CSC/MeditateAI/data/chroma /Users/ndg8f/Sandbox/CSC/MeditateAI/data/sessions /Users/ndg8f/Sandbox/CSC/MeditateAI/sources)",
+      "Bash(touch /Users/ndg8f/Sandbox/CSC/MeditateAI/backend/__init__.py)",
+      "Bash(python:*)"
+    ]
+  }
+}
