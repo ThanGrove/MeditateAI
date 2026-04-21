@@ -53,7 +53,11 @@ pip install -r backend/requirements.txt
 
 ### 2. Add your Anthropic API key
 
-Edit `.env`:
+Copy `.env.example` to `.env` and fill in your key:
+
+```bash
+cp .env.example .env
+```
 
 ```
 ANTHROPIC_API_KEY=sk-ant-your-key-here

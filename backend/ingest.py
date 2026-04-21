@@ -1,6 +1,9 @@
 import hashlib
 import json
+import random
 import re
+import threading
+import time
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -8,6 +11,25 @@ import requests
 from bs4 import BeautifulSoup
 
 from .rag import add_chunks
+
+_ingest_lock = threading.Lock()
+
+
+def _deduplicate_chunks(chunks: list[dict]) -> list[dict]:
+    """Deduplicate chunks by ID. When a collision is found, re-hash using the
+    chunk's batch position so the chunk is retained rather than dropped."""
+    seen_ids: set[str] = set()
+    result = []
+    for idx, chunk in enumerate(chunks):
+        chunk_id = chunk["id"]
+        if chunk_id in seen_ids:
+            chunk_id = hashlib.sha256(
+                f"{chunk['id']}-{idx}".encode()
+            ).hexdigest()
+            chunk = {**chunk, "id": chunk_id}
+        seen_ids.add(chunk_id)
+        result.append(chunk)
+    return result
 
 SOURCES_DIR = Path("sources")
 MANIFEST_PATH = Path("data/ingested.json")
@@ -99,7 +121,15 @@ def _ingest_text(path: Path) -> list[dict]:
 # Web ingestion
 # ---------------------------------------------------------------------------
 
-HEADERS = {"User-Agent": "MeditationGuideBot/1.0"}
+CRAWL_DELAY_MIN = 2.0  # seconds between page fetches (lower bound)
+CRAWL_DELAY_MAX = 3.0  # seconds between page fetches (upper bound)
+
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (compatible; MeditateAI-bot/1.0; "
+        "+https://github.com/ThanGrove/MeditateAI)"
+    )
+}
 BINARY_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg", ".gif", ".zip", ".exe", ".mp3", ".mp4"}
 
 
@@ -112,8 +142,19 @@ def _extract_text(html: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _same_domain(base: str, url: str) -> bool:
-    return urlparse(url).netloc == urlparse(base).netloc
+def _under_start_url(start_url: str, url: str) -> bool:
+    """Return True only if url shares the same domain and path prefix as start_url.
+
+    This keeps the crawler scoped to the specific section of a site rather than
+    wandering the entire domain when a sub-path is given as the seed.
+    """
+    base = urlparse(start_url)
+    candidate = urlparse(url)
+    if candidate.netloc != base.netloc:
+        return False
+    # Normalise to a directory prefix so /foo matches /foo/bar but not /foobar
+    prefix = base.path.rstrip("/") + "/"
+    return candidate.path == base.path or candidate.path.startswith(prefix)
 
 
 def _is_binary_url(url: str) -> bool:
@@ -139,6 +180,7 @@ def _crawl_site(start_url: str, max_depth: int = 2) -> list[dict]:
     visited: set[str] = set()
     queue = [(start_url, 0)]
     all_chunks: list[dict] = []
+    pages_fetched = 0
 
     while queue:
         url, depth = queue.pop(0)
@@ -146,13 +188,17 @@ def _crawl_site(start_url: str, max_depth: int = 2) -> list[dict]:
             continue
         visited.add(url)
 
+        print(f"[ingest] Fetching page {pages_fetched + 1} (depth {depth}): {url}")
         try:
             resp = requests.get(url, headers=HEADERS, timeout=15)
             resp.raise_for_status()
         except Exception as e:
             print(f"[ingest] Failed to fetch {url}: {e}")
+            time.sleep(random.uniform(CRAWL_DELAY_MIN, CRAWL_DELAY_MAX))
             continue
 
+        pages_fetched += 1
+        time.sleep(random.uniform(CRAWL_DELAY_MIN, CRAWL_DELAY_MAX))
         text = _extract_text(resp.text)
         if text:
             meta = {"source": "web", "url": url}
@@ -163,7 +209,7 @@ def _crawl_site(start_url: str, max_depth: int = 2) -> list[dict]:
             for a in soup.find_all("a", href=True):
                 href = urljoin(url, a["href"])
                 href = href.split("#")[0]  # strip fragments
-                if _same_domain(start_url, href) and href not in visited:
+                if _under_start_url(start_url, href) and href not in visited:
                     queue.append((href, depth + 1))
 
     return all_chunks
@@ -174,70 +220,70 @@ def _crawl_site(start_url: str, max_depth: int = 2) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def run_ingestion_check() -> None:
-    manifest = _load_manifest()
-    changed = False
+    if not _ingest_lock.acquire(blocking=False):
+        print("[ingest] Already running, skipping duplicate check.")
+        return
+    try:
+        manifest = _load_manifest()
+        SOURCES_DIR.mkdir(parents=True, exist_ok=True)
 
-    SOURCES_DIR.mkdir(parents=True, exist_ok=True)
+        # PDFs — key is the absolute path so same-named files in different dirs
+        # don't collide, and the value is the file hash to detect changes.
+        for pdf_path in SOURCES_DIR.glob("*.pdf"):
+            key = str(pdf_path.resolve())
+            file_hash = _file_hash(pdf_path)
+            if manifest.get(key) == file_hash:
+                print(f"[ingest] Skipping (already ingested): {pdf_path.name}")
+                continue
+            print(f"[ingest] Ingesting PDF: {pdf_path.name}")
+            chunks = _deduplicate_chunks(_ingest_pdf(pdf_path))
+            add_chunks(chunks)
+            manifest[key] = file_hash
+            _save_manifest(manifest)
 
-    # PDFs
-    for pdf_path in SOURCES_DIR.glob("*.pdf"):
-        file_hash = _file_hash(pdf_path)
-        key = f"pdf:{pdf_path.name}"
-        if manifest.get(key) == file_hash:
-            continue
-        print(f"[ingest] Ingesting PDF: {pdf_path.name}")
-        chunks = _ingest_pdf(pdf_path)
-        add_chunks(chunks)
-        manifest[key] = file_hash
-        changed = True
+        # Plain text — key is the absolute path, value is the file hash.
+        for txt_path in SOURCES_DIR.glob("*.txt"):
+            if txt_path.name == "urls.txt":
+                continue
+            key = str(txt_path.resolve())
+            file_hash = _file_hash(txt_path)
+            if manifest.get(key) == file_hash:
+                print(f"[ingest] Skipping (already ingested): {txt_path.name}")
+                continue
+            print(f"[ingest] Ingesting text: {txt_path.name}")
+            chunks = _deduplicate_chunks(_ingest_text(txt_path))
+            add_chunks(chunks)
+            manifest[key] = file_hash
+            _save_manifest(manifest)
 
-    # Plain text
-    for txt_path in SOURCES_DIR.glob("*.txt"):
-        if txt_path.name == "urls.txt":
-            continue
-        file_hash = _file_hash(txt_path)
-        key = f"txt:{txt_path.name}"
-        if manifest.get(key) == file_hash:
-            continue
-        print(f"[ingest] Ingesting text: {txt_path.name}")
-        chunks = _ingest_text(txt_path)
-        add_chunks(chunks)
-        manifest[key] = file_hash
-        changed = True
-
-    # URLs
-    urls_file = SOURCES_DIR / "urls.txt"
-    if urls_file.exists():
-        urls_hash = _file_hash(urls_file)
-        urls_key = "urls_file"
-        if manifest.get(urls_key) != urls_hash:
-            lines = urls_file.read_text().splitlines()
-            for line in lines:
+        # URLs — each entry is checked individually so adding a new URL to
+        # urls.txt doesn't force re-ingestion of existing ones.
+        urls_file = SOURCES_DIR / "urls.txt"
+        if urls_file.exists():
+            for line in urls_file.read_text().splitlines():
                 line = line.strip()
                 if not line or line.startswith("#"):
                     continue
                 if line.startswith("crawl:"):
                     url = line[len("crawl:"):]
-                    url_key = f"crawl:{url}"
-                    if manifest.get(url_key):
+                    key = f"crawl:{url}"
+                    if manifest.get(key):
+                        print(f"[ingest] Skipping (already ingested): {key}")
                         continue
                     print(f"[ingest] Crawling site: {url}")
-                    chunks = _crawl_site(url)
+                    chunks = _deduplicate_chunks(_crawl_site(url))
                     add_chunks(chunks)
-                    manifest[url_key] = True
+                    manifest[key] = True
+                    _save_manifest(manifest)
                 else:
-                    url_key = f"url:{line}"
-                    if manifest.get(url_key):
+                    key = line  # bare URL is the manifest key
+                    if manifest.get(key):
+                        print(f"[ingest] Skipping (already ingested): {line}")
                         continue
                     print(f"[ingest] Ingesting URL: {line}")
-                    chunks = _ingest_url(line)
+                    chunks = _deduplicate_chunks(_ingest_url(line))
                     add_chunks(chunks)
-                    manifest[url_key] = True
-            manifest[urls_key] = urls_hash
-            changed = True
-
-    if changed:
-        _save_manifest(manifest)
-        print("[ingest] Manifest updated.")
-    else:
-        print("[ingest] Nothing new to ingest.")
+                    manifest[key] = True
+                    _save_manifest(manifest)
+    finally:
+        _ingest_lock.release()

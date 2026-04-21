@@ -1,6 +1,9 @@
+import logging
 from pathlib import Path
 import chromadb
 from sentence_transformers import SentenceTransformer
+
+logger = logging.getLogger(__name__)
 
 CHROMA_DIR = Path("data/chroma")
 COLLECTION_NAME = "meditation_library"
@@ -41,7 +44,10 @@ def add_chunks(chunks: list[dict]) -> None:
     embeddings = [embed(c["text"]) for c in chunks]
     documents = [c["text"] for c in chunks]
     metadatas = [c["metadata"] for c in chunks]
-    collection.upsert(ids=ids, embeddings=embeddings, documents=documents, metadatas=metadatas)
+    try:
+        collection.upsert(ids=ids, embeddings=embeddings, documents=documents, metadatas=metadatas)
+    except Exception as e:
+        logger.warning("[rag] upsert failed (possible duplicate IDs): %s", e)
 
 
 def retrieve(query: str, top_k: int = 5) -> list[dict]:

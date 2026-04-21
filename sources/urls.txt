@@ -4,5 +4,22 @@
 # https://example.com/single-article
 # crawl:https://example.com/teachings
 crawl:https://www.vipassana.com/meditation/mindfulness_in_plain_english.html
-crawl:https://www.accesstoinsight.org/
+# crawl:https://www.accesstoinsight.org/
 https://archive.org/details/laozi_tao-te-ching
+# crawl:https://sacred-texts.com/tao/sbe39/index.htm
+https://www.sacred-texts.com/tao/taote.htm
+https://www.sacred-texts.com/tao/mcm/index.htm
+crawl:https://thesecretofthegoldenflower.com/index.html
+https://www.headspace.com/meditation/techniques
+https://www.mindful.org/how-to-meditate/
+https://www.gaiam.com/blogs/discover/meditation-101-techniques-benefits-and-a-beginner-s-how-to
+https://thesanfordschool.asu.edu/sites/g/files/litvpz486/files/2022-07/Mindfulness%20Scripts_Combined.pdf
+crawl:https://www.the-guided-meditation-site.com/guided-meditation-scripts.html
+crawl:https://recoverydharma.org/resources/meditations/
+https://palousemindfulness.com/docs/mountain-meditation.pdf
+crawl:https://csh.umn.edu/for-community/mindfulness-programs/mindfulness-work/mindfulness-work-course-guided-meditations
+https://suttacentral.net/dn1/en/sujato?lang=en&layout=plain&reference=none&notes=asterisk&highlight=false&script=latin
+https://suttacentral.net/dn14/en/sujato?lang=en&layout=plain&reference=none&notes=asterisk&highlight=false&script=latin
+https://suttacentral.net/dn15/en/sujato?lang=en&layout=plain&reference=none&notes=asterisk&highlight=false&script=latin
+https://suttacentral.net/da5/en/patton?lang=en&reference=none&highlight=false
+https://suttacentral.net/da4/en/patton?lang=en&reference=none&highlight=false
