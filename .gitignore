@@ -4,6 +4,9 @@
 # Vector database and session data — large and machine-specific
 data/
 
+# Sources
+sources
+
 # Python
 __pycache__/
 *.py[cod]
